@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -24,6 +25,8 @@ import (
 )
 
 var (
+	ErrGuestPropertyNotAvailable = errors.New("guest property not available yet")
+
 	defaultBootOrder = []string{"disk", "none", "none", "none"}
 )
 
@@ -635,15 +638,15 @@ func netTfToVbox(ctx context.Context, d *schema.ResourceData) ([]vbox.NIC, error
 // countRuntimeNics will return the number of NICs found after VM successfully started.
 func countRuntimeNICs(vm *vbox.Machine) (int, error) {
 	count, err := vbox.GetGuestProperty(vm.UUID, "/VirtualBox/GuestInfo/Net/Count")
-
 	if err != nil {
+		if strings.Contains(err.Error(), "No match with get guestproperty output") {
+			return 0, ErrGuestPropertyNotAvailable
+		}
 		return 0, err
 	}
-
 	if count == "" {
 		return 0, nil
 	}
-
 	return strconv.Atoi(count)
 }
 
@@ -688,6 +691,12 @@ func netVboxToTf(vm *vbox.Machine, d *schema.ResourceData) error {
 	if vm.State == vbox.Running {
 		nicCount, err := countRuntimeNICs(vm)
 		if err != nil {
+			if errors.Is(err, ErrGuestPropertyNotAvailable) {
+				// Guest properties not published yet: the guest OS has not
+				// assigned an IPv4 address and the MAC/Status/IP values are unknown.
+				// We will try again when Terraform refreshes the resource.
+				return nil
+			}
 			return err
 		}
 
