@@ -19,7 +19,7 @@ jobs:
       with:
         fetch-depth: 1
     - name: Lint with golangci-lint
-      uses: golangci/golangci-lint-action@v3
+      uses: golangci/golangci-lint-action@v9
 
   build:
     name: build
